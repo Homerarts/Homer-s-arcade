@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#2f6fd6">
+<title>Crêpe Tower</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap">
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#2f6fd6;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;
+    font:800 16px/1.2 ui-rounded,"SF Pro Rounded",system-ui,-apple-system,"Segoe UI",sans-serif;color:#fff}
+  canvas{display:block;width:100vw;height:100vh;height:100dvh}
+  .hud{position:fixed;top:max(12px,env(safe-area-inset-top));left:0;right:0;display:flex;justify-content:center;gap:8px;pointer-events:none}
+  .hud span{padding:9px 12px 8px;border-radius:14px;font:12px/1 "Press Start 2P",ui-rounded,system-ui,sans-serif;text-shadow:0 2px 0 rgba(40,20,80,.5);
+    background:linear-gradient(165deg,rgba(255,255,255,.4),rgba(255,255,255,.14));border:1.5px solid rgba(255,255,255,.7);
+    -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);box-shadow:0 4px 14px rgba(20,10,60,.25)}
+  .hud .hot{background:linear-gradient(165deg,rgba(255,120,120,.75),rgba(226,70,90,.55))}
+  .mus{position:fixed;top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));width:40px;height:40px;border-radius:20px;border:1.5px solid rgba(255,255,255,.7);
+    background:linear-gradient(165deg,rgba(255,255,255,.4),rgba(255,255,255,.14));-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);color:#fff;font:800 19px/1 system-ui,sans-serif;
+    text-shadow:0 2px 0 rgba(40,20,80,.5);cursor:pointer;z-index:3;padding:0}
+  .mus[aria-pressed=false]{opacity:.5;text-decoration:line-through}
+  .mus:focus-visible{outline:2px solid #fff;outline-offset:2px}
+  .card{position:fixed;left:50%;bottom:max(9%,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(86vw,360px);text-align:center;padding:18px 18px 16px;border-radius:26px;
+    color:#2a1d4a;background:linear-gradient(165deg,rgba(255,255,255,.95),rgba(246,240,255,.85));border:2px solid #fff;box-shadow:0 14px 40px rgba(20,10,60,.35);transition:opacity .35s,transform .35s}
+  .card.off{opacity:0;transform:translate(-50%,20px);pointer-events:none}
+  .card h1{margin:4px 0 10px;font:20px/1.25 "Press Start 2P",ui-rounded,system-ui,sans-serif;letter-spacing:0;color:#e2465a;text-shadow:2px 2px 0 #2a1d4a,-1px -1px 0 #2a1d4a,1px -1px 0 #2a1d4a,-1px 1px 0 #2a1d4a}
+  .card p{margin:4px 0;font-weight:700;font-size:15px;color:#4a3a6a}
+  .card .big{font-size:22px;color:#2a1d4a}
+  .card .tap{margin-top:12px;display:inline-block;padding:13px 18px 11px;border-radius:14px;background:#2a1d4a;color:#fff;font:12px/1 "Press Start 2P",ui-rounded,system-ui,sans-serif;animation:pulse 1.4s ease-in-out infinite}
+  @keyframes pulse{50%{transform:scale(1.06)}}
+  .load{position:fixed;inset:0;display:grid;place-items:center;font-size:20px}
+  @media (prefers-reduced-motion:reduce){.card .tap{animation:none}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="hud" id="hud" hidden><span id="sc">Crêpes 0</span><span id="tm">45s</span></div>
+<button class="mus" id="mus" aria-label="Music on" aria-pressed="true">♪</button>
+<div class="load" id="load">Warming up the pan…</div>
+<div class="card off" id="card">
+  <img id="hero" src="assets/flag.png" alt="" style="height:48px;margin:-6px 0 2px">
+  <h1>Crêpe Tower</h1>
+  <p id="msg1">Slide anywhere to move the chef.</p>
+  <p id="msg2">Catch the crêpes · dodge croissants, berets &amp; burgers!</p>
+  <span class="tap" id="tap">Tap to start</span>
+</div>
+<script>
+{
+/* ---------------- setup ---------------- */
+const c = document.getElementById('c'), x = c.getContext('2d');
+const $ = id => document.getElementById(id);
+const IMG = {};
+const FILES = { street: 'assets/street.webp', idle: 'assets/chef-idle.png', run: 'assets/chef-run.png', panic: 'assets/chef-panic.png', crepe: 'assets/crepe.png', croissant: 'assets/croissant.png',
+  beret: 'assets/beret.png', burger: 'assets/burger.png', sparkle: 'assets/sparkle.png', burst: 'assets/burst.png', speed: 'assets/speed.png', alert: 'assets/alert.png',
+  bravo: 'assets/bravo.png', magnifique: 'assets/magnifique.png', ohlala: 'assets/ohlala.png', sacrebleu: 'assets/sacrebleu.png' };
+// each pose: size and the centre of the plate's surface inside the picture
+const POSE = { idle: { w: 308, h: 389, px: 240, py: 210 }, run: { w: 327, h: 394, px: 260, py: 207 }, panic: { w: 384, h: 384, px: 261, py: 215 } };
+const CHEF = POSE.idle, PLATE_W = 120;
+const GAME_TIME = 45;
+const KINDS = {
+  crepe:     { img: 'crepe',     w: 1.15, good: true },          // w = size compared with a crêpe on the tower
+  sparkle:   { img: 'sparkle',   w: 0.80, bonus: 2 },
+  croissant: { img: 'croissant', w: 1.00, lose: 2, bubble: 'ohlala' },
+  beret:     { img: 'beret',     w: 0.90, lose: 1, dizzy: 1.2, bubble: 'ohlala' },
+  burger:    { img: 'burger',    w: 0.85, lose: 3, bubble: 'sacrebleu' }
+};
+let W, H, D, S;            // screen size, pixel ratio, sprite scale
+let state = 'load', best = 0;
+try { best = +localStorage.getItem('crepeTowerBest') || 0; } catch {}
+
+function fit() {
+  D = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight;
+  c.width = W * D; c.height = H * D; x.setTransform(D, 0, 0, D, 0, 0);
+  S = Math.min(H * 0.30 / CHEF.h, W * 0.62 / CHEF.w);
+}
+addEventListener('resize', fit); fit();
+
+/* ---------------- sound (tiny synth, starts after first tap) ---------------- */
+let ac;
+function tone(f, t = 0.08, type = 'triangle', vol = 0.12, slide = 0) {
+  if (!ac) return;
+  const o = ac.createOscillator(), g = ac.createGain(), n = ac.currentTime;
+  o.type = type; o.frequency.setValueAtTime(f, n); if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(40, f + slide), n + t);
+  g.gain.setValueAtTime(vol, n); g.gain.exponentialRampToValueAtTime(0.001, n + t);
+  o.connect(g).connect(ac.destination); o.start(n); o.stop(n + t + 0.02);
+}
+const sfx = {
+  catch: n => tone(420 + Math.min(n, 40) * 18, 0.09, 'triangle', 0.13),
+  perfect: () => { tone(880, 0.07, 'square', 0.06); setTimeout(() => tone(1320, 0.09, 'square', 0.06), 60); },
+  bad: () => tone(300, 0.28, 'sawtooth', 0.09, -220),
+  bonus: () => [660, 880, 1100, 1320].forEach((f, i) => setTimeout(() => tone(f, 0.08, 'square', 0.05), i * 55)),
+  end: () => [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => tone(f, 0.18, 'triangle', 0.12), i * 140))
+};
+/* ---------------- music: looped, gapless, volume works on iPhone too ---------------- */
+let musicOn = true;
+try { musicOn = localStorage.getItem('crepeMusic') !== 'off'; } catch {}
+try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {} /* iPhone: play even with the silent switch on */
+const music = new Audio('assets/music.mp3');
+music.loop = true; music.preload = 'auto'; music.setAttribute('playsinline', '');
+let fadeT;
+function loadMusic() {}
+function musicStart() {
+  if (!musicOn || state !== 'play' || !music.paused) return;
+  clearInterval(fadeT); music.volume = 1;
+  const p = music.play(); if (p && p.catch) p.catch(() => {});
+}
+function musicStop(fade = 0.9) {
+  if (music.paused) return;
+  clearInterval(fadeT); const t0 = performance.now();
+  fadeT = setInterval(() => {
+    const k = 1 - (performance.now() - t0) / (fade * 1000);
+    if (k <= 0) { clearInterval(fadeT); music.pause(); music.currentTime = 0; music.volume = 1; } else music.volume = k;
+  }, 40);
+}
+/* iPhone only lets sound start inside a real tap: retry on every tap until it plays */
+const unlock = () => {
+  if (ac && ac.state !== 'running') ac.resume();
+  if (state === 'play') musicStart();
+};
+['pointerup', 'touchend', 'click'].forEach(t => addEventListener(t, unlock, true));
+const musBtn = document.getElementById('mus');
+const showMus = () => { musBtn.setAttribute('aria-pressed', String(musicOn)); musBtn.setAttribute('aria-label', musicOn ? 'Music on' : 'Music off'); };
+showMus();
+musBtn.addEventListener('pointerdown', e => e.stopPropagation());
+musBtn.addEventListener('click', e => {
+  e.stopPropagation();
+  if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch {} }
+  musicOn = !musicOn; showMus(); try { localStorage.setItem('crepeMusic', musicOn ? 'on' : 'off'); } catch {}
+  if (musicOn) { if (ac && ac.state === 'suspended') ac.resume(); musicStart(); } else musicStop(0.25);
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { if (ac) ac.suspend(); if (!music.paused) { music.pause(); music.dataset.resume = '1'; } }
+  else if (state === 'play') { if (ac) ac.resume(); if (music.dataset.resume) { delete music.dataset.resume; musicStart(); } }
+});
+
+const buzz = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch {} };
+
+/* ---------------- game state ---------------- */
+let px, vxTarget, items, stack, fx, floats, bubbles, clouds, stars, t0, last, spawnT, camY, camTarget, dizzy, shake, perfects, streak, panicT, face, keys = {};
+function reset() {
+  px = W / 2; vxTarget = px; items = []; stack = []; fx = []; floats = []; bubbles = []; camY = 0; camTarget = 0; dizzy = 0; shake = 0; perfects = 0; streak = 0; panicT = 0; face = 1; spawnT = 0.4;
+  clouds = Array.from({ length: 26 }, (_, i) => ({ x: Math.random() * W, y: -i * H * 0.28 + H * 0.15, s: 0.6 + Math.random() * 0.9, p: 0.55 + Math.random() * 0.3 }));
+  stars = Array.from({ length: 70 }, () => ({ x: Math.random() * W, y: Math.random() * H, r: Math.random() * 1.6 + 0.6, ph: Math.random() * 6 }));
+}
+
+/* geometry */
+const groundY = () => H * 0.985;
+const chefTop = () => groundY() - CHEF.h * S;
+const plateY = () => groundY() - (CHEF.h - CHEF.py) * S;
+const layerW = () => PLATE_W * S * 1.12;
+const layerH = () => layerW() * IMG.crepe.height / IMG.crepe.width * 0.5;
+const step = () => layerH() * 0.62;
+const towerTop = () => plateY() - stack.length * step();
+const topX = () => px + (stack.length ? stack[stack.length - 1].off : 0);
+
+/* ---------------- input ---------------- */
+let drag = null;
+c.addEventListener('pointerdown', e => {
+  if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch {} }
+  loadMusic();
+  if (state === 'ready' || state === 'over') { if (state === 'over' && performance.now() - overAt < 700) return; start(); }
+  drag = { fx: e.clientX, px: vxTarget };
+});
+c.addEventListener('pointermove', e => { if (drag && state === 'play') vxTarget = drag.px + (e.clientX - drag.fx) * 1.25; });
+addEventListener('pointerup', () => { drag = null; });
+addEventListener('pointercancel', () => { drag = null; });
+addEventListener('keydown', e => { keys[e.key] = true; if ((e.key === ' ' || e.key === 'Enter') && state !== 'play' && state !== 'load') start(); });
+addEventListener('keyup', e => { keys[e.key] = false; });
+$('card').addEventListener('pointerdown', e => { e.stopPropagation(); c.dispatchEvent(new PointerEvent('pointerdown', { clientX: e.clientX, clientY: e.clientY })); });
+
+/* ---------------- flow ---------------- */
+let overAt = 0;
+function start() {
+  reset(); state = 'play'; t0 = performance.now(); last = t0;
+  $('card').classList.add('off'); $('hud').hidden = false; $('hero').style.visibility = 'visible';
+  if (ac && ac.state === 'suspended') ac.resume();
+  musicStart();
+}
+function finish() {
+  state = 'over'; overAt = performance.now(); musicStop(); sfx.end(); buzz(30);
+  const n = stack.length, nb = n > best;
+  if (nb) { best = n; try { localStorage.setItem('crepeTowerBest', best); } catch {} }
+  $('card').querySelector('h1').textContent = n >= 30 ? 'Magnifique!' : n >= 15 ? 'Très bien!' : 'Bravo!';
+  $('msg1').innerHTML = `<span class="big">A tower of ${n} crêpe${n === 1 ? '' : 's'}</span>`;
+  $('msg2').textContent = `${nb && n ? 'New best! ✨ ' : `Best: ${best} · `}Perfect drops: ${perfects}`;
+  $('tap').textContent = 'Tap to play again';
+  $('hero').src = 'assets/chef-kiss.png'; $('hero').style.height = '110px'; $('hero').style.marginTop = '-70px';
+  $('card').classList.remove('off');
+}
+
+/* ---------------- spawning ---------------- */
+function spawn(prog) {
+  const r = Math.random(), obstacleChance = 0.16 + prog * 0.16;
+  let k = 'crepe';
+  if (r < 0.045) k = 'sparkle';
+  else if (r < 0.045 + obstacleChance) k = ['croissant', 'beret', 'burger'][Math.random() * 3 | 0];
+  const K = KINDS[k], img = IMG[K.img], w = layerW() * K.w, h = w * img.height / img.width;
+  const margin = w / 2 + 8;
+  items.push({ k, K, w, h, x: margin + Math.random() * (W - margin * 2), y: camY - h - 10,
+    vy: (H * (0.30 + prog * 0.34)) * (0.85 + Math.random() * 0.3) * (k === 'crepe' ? 1 : 1.12),
+    sway: Math.random() * 6, rot: (Math.random() - .5) * 0.5, vr: (Math.random() - .5) * 2 });
+}
+
+/* ---------------- update ---------------- */
+function addFloat(text, xx, yy, col = '#fff') { floats.push({ text, x: xx, y: yy, life: 1, col }); }
+function addBubble(img, yy) { bubbles = bubbles.filter(b => b.img !== img); bubbles.push({ img, x: W / 2, y: yy, t: 0 }); }
+function knockOff(n) {
+  for (let i = 0; i < n && stack.length; i++) {
+    const L = stack.pop(), y = plateY() - stack.length * step();
+    fx.push({ x: px + L.off, y, vx: (Math.random() < .5 ? -1 : 1) * (120 + Math.random() * 160), vy: -260 - Math.random() * 120, r: 0, vr: (Math.random() - .5) * 10, life: 1.4 });
+  }
+}
+function update(dt, now) {
+  const tLeft = Math.max(0, GAME_TIME - (now - t0) / 1000), prog = 1 - tLeft / GAME_TIME;
+  $('tm').textContent = Math.ceil(tLeft) + 's'; $('tm').classList.toggle('hot', tLeft <= 10);
+  if (tLeft <= 0) return finish();
+
+  // move chef
+  if (keys.ArrowLeft) vxTarget -= W * 1.2 * dt;
+  if (keys.ArrowRight) vxTarget += W * 1.2 * dt;
+  vxTarget = Math.max(layerW() / 2 + 4, Math.min(W - layerW() / 2 - 4, vxTarget));
+  const ease = dizzy > 0 ? 3 : 18;
+  px += (vxTarget - px) * Math.min(1, ease * dt);
+  dizzy = Math.max(0, dizzy - dt); shake = Math.max(0, shake - dt * 3);
+
+  // spawn
+  spawnT -= dt;
+  if (spawnT <= 0) { spawn(prog); spawnT = 0.78 - prog * 0.36 + Math.random() * 0.18; }
+
+  // items
+  const tt = towerTop(), tx = topX(), catchW = layerW() * 0.62;
+  for (const it of items) {
+    it.y += it.vy * dt; it.rot += it.vr * dt * 0.3;
+    it.x += Math.sin(now / 400 + it.sway) * 18 * dt;
+    const bottom = it.y + it.h * 0.5;
+    if (!it.done && bottom >= tt - 4 && bottom <= tt + it.vy * dt + 14 && Math.abs(it.x - tx) < catchW) {
+      it.done = true;
+      const K = it.K;
+      if (K.good) {
+        const off = Math.max(-layerW() * 0.22, Math.min(layerW() * 0.22, (it.x - px) * 0.55));
+        stack.push({ off: (stack.length ? stack[stack.length - 1].off * 0.6 : 0) + off * 0.4, squish: 1 });
+        const perfect = Math.abs(it.x - tx) < catchW * 0.22;
+        if (perfect) { perfects++; streak++; addFloat('Parfait!', it.x, tt - 30, '#ffe27a'); sfx.perfect(); if (streak % 3 === 0) addBubble('bravo', tt - H * 0.16); }
+        else { streak = 0; addFloat('+1', it.x, tt - 24); }
+        sfx.catch(stack.length); buzz(8);
+        if (stack.length % 10 === 0) { addBubble('magnifique', tt - H * 0.2); sfx.bonus(); }
+      } else if (K.bonus) {
+        for (let i = 0; i < K.bonus; i++) stack.push({ off: (stack.length ? stack[stack.length - 1].off * 0.6 : 0), squish: 1 });
+        addFloat('+2 ✨', it.x, tt - 30, '#ffe27a'); sfx.bonus(); buzz([10, 30, 10]);
+      } else {
+        knockOff(K.lose); shake = 1; panicT = 0.8; streak = 0; sfx.bad(); buzz(60);
+        if (K.dizzy) dizzy = K.dizzy;
+        addBubble(K.bubble, tt - H * 0.18); addFloat('-' + K.lose, it.x, tt - 24, '#ffb3c0');
+        fx.push({ img: 'burst', x: it.x, y: tt, vx: 0, vy: 0, r: 0, vr: 0, life: 0.45, w: it.w * 1.3, h: it.w * 1.3 * IMG.burst.height / IMG.burst.width, grow: true });
+        fx.push({ img: K.img, x: it.x, y: it.y, vx: (Math.random() - .5) * 300, vy: -320, r: 0, vr: 6, life: 1.2, w: it.w, h: it.h });
+      }
+    }
+  }
+  items = items.filter(it => !it.done && it.y - it.h < camY + H + 40);
+  panicT = Math.max(0, panicT - dt);
+  for (const b of bubbles) b.t += dt;
+  bubbles = bubbles.filter(b => b.t < 1.3);
+  if (Math.abs(vxTarget - px) > 3) face = vxTarget > px ? 1 : -1;
+  for (const L of stack) L.squish += (1 - L.squish) * Math.min(1, 10 * dt);
+
+  // effects
+  for (const f of fx) { f.x += f.vx * dt; f.y += f.vy * dt; if (!f.grow) f.vy += 900 * dt; f.r += f.vr * dt; f.life -= dt; }
+  fx = fx.filter(f => f.life > 0);
+  for (const f of floats) { f.y -= 50 * dt; f.life -= dt * 0.9; }
+  floats = floats.filter(f => f.life > 0);
+
+  // camera follows the top of the tower
+  camTarget = Math.min(0, towerTop() - H * 0.42);
+  camY += (camTarget - camY) * Math.min(1, 4 * dt);
+
+  $('sc').textContent = `Crêpes ${stack.length}`;
+}
+
+/* ---------------- drawing ---------------- */
+// pre-drawn little clouds, enlarged without smoothing so they look pixelated
+const PX = 4, CLOUD = [[[-1.4, .2, .9], [-.5, -.35, 1.2], [.6, -.1, 1], [1.4, .25, .8], [0, .35, 1.1]], [[-1, .1, 1], [0, -.3, 1.3], [1.1, .1, .9], [0, .35, 1]], [[-.8, 0, .8], [.2, -.2, 1], [1, .15, .7]]].map(parts => {
+  const r = 7, cv = document.createElement('canvas'); cv.width = 48; cv.height = 26; const g = cv.getContext('2d');
+  const blob = (col, grow, dy) => { g.fillStyle = col; g.beginPath(); parts.forEach(([dx, yy, rr]) => { g.moveTo(24 + dx * r + rr * r + grow, 14 + yy * r + dy); g.arc(24 + dx * r, 14 + yy * r + dy, rr * r + grow, 0, 7); }); g.fill(); };
+  blob('#b9c8ff', 0, 2); blob('#ffffff', 0, 0); blob('#dfe6ff', -2.5, 2.2);
+  return cv;
+});
+// sky colour by altitude above the top of the street picture (0 = the picture's own blue), in screens
+const SKY = [[0, [0, 82, 218]], [0.8, [8, 70, 200]], [2.2, [30, 34, 130]], [3.6, [22, 14, 78]], [5, [10, 8, 40]]];
+function skyAt(alt) {
+  if (alt <= 0) return SKY[0][1];
+  for (let i = 1; i < SKY.length; i++) if (alt <= SKY[i][0]) {
+    const [a0, c0] = SKY[i - 1], [a1, c1] = SKY[i], t = (alt - a0) / (a1 - a0);
+    return c0.map((v, j) => Math.round(v + (c1[j] - v) * t));
+  }
+  return SKY[SKY.length - 1][1];
+}
+const streetTop = () => { const img = IMG.street, sc = Math.max(W / img.width, H / img.height); return H - img.height * sc - camY * 0.75; };
+function sky(now) {
+  const h = -camY / H, top = streetTop();
+  // the gradient is fixed to the world, so it continues the picture's sky and darkens smoothly as we climb
+  const g = x.createLinearGradient(0, 0, 0, H);
+  for (let i = 0; i <= 8; i++) g.addColorStop(i / 8, `rgb(${skyAt((top - H * i / 8) / H)})`);
+  x.fillStyle = g; x.fillRect(0, 0, W, H);
+  if (h > 1.4) {   // stars appear when the tower gets really tall
+    const a = Math.min(1, (h - 1.4) / 1.2);
+    for (const s of stars) { x.globalAlpha = a * (0.5 + 0.5 * Math.sin(now / 500 + s.ph)); x.fillStyle = '#fff8d8'; const q = Math.round(s.r * 2.2); x.fillRect(Math.round(s.x), Math.round(s.y), q, q); }
+    x.globalAlpha = 1;
+  }
+  x.imageSmoothingEnabled = false;          // blocky pixel clouds, like the street picture
+  for (const cl of clouds) {
+    const y = cl.y - camY * cl.p, img = CLOUD[(cl.s * 10 | 0) % CLOUD.length], w = img.width * PX * cl.s * (W / 400), h = img.height * PX * cl.s * (W / 400);
+    if (y < -h || y > H + h) continue;
+    x.drawImage(img, Math.round(cl.x - w / 2), Math.round(y - h / 2), Math.round(w), Math.round(h));
+  }
+  x.imageSmoothingEnabled = true;
+}
+function street() {
+  const img = IMG.street, s = Math.max(W / img.width, H / img.height);
+  const w = img.width * s, h = img.height * s, off = -camY * 0.75;
+  x.drawImage(img, (W - w) / 2, H - h + off, w, h);
+}
+function drawImg(name, cx, cy, w, h, rot = 0, alpha = 1) {
+  x.save(); x.globalAlpha = alpha; x.translate(cx, cy); if (rot) x.rotate(rot); x.drawImage(IMG[name], -w / 2, -h / 2, w, h); x.restore();
+}
+function chefAndTower(now) {
+  const sh = shake > 0 ? Math.sin(now / 20) * 6 * shake : 0;
+  const moving = state === 'play' && Math.abs(vxTarget - px) > 6;
+  const poseName = panicT > 0 ? 'panic' : moving ? 'run' : 'idle', P = POSE[poseName];
+  const bob = state === 'play' ? Math.sin(now / (moving ? 70 : 140)) * (moving ? 3 : 0.8) : Math.sin(now / 600) * 1.2;
+  const feet = groundY() - camY, pyS = feet - (CHEF.h - CHEF.py) * S;          // plate height on screen (idle reference)
+  const top = pyS - P.py * S + bob, left = px - P.px * S + sh;
+  x.save();
+  // face the way he runs: mirror around the plate so the tower stays put
+  if (face < 0) { x.translate(px * 2, 0); x.scale(-1, 1); }
+  if (dizzy > 0) { x.translate(px, feet); x.rotate(Math.sin(now / 70) * 0.05); x.translate(-px, -feet); }
+  if (moving) { const sp = IMG.speed, w = P.w * S * 0.45, h = w * sp.height / sp.width; x.globalAlpha = 0.85; x.drawImage(sp, left - w * 0.55, top + P.h * S * 0.55, w, h); x.globalAlpha = 1; }
+  x.drawImage(IMG[poseName], left, top, P.w * S, P.h * S);
+  x.restore();
+  // tower: each crêpe slightly offset, gentle sway that grows with height
+  const lw = layerW(), lh = layerH(), st = step(), py = pyS + bob;
+  const sway = Math.sin(now / 520) * Math.min(16, stack.length * 0.4);
+  for (let i = 0; i < stack.length; i++) {
+    const L = stack[i], k = i / Math.max(1, stack.length), y = py - i * st - lh * 0.55;
+    if (y < -lh || y > H + lh) continue;
+    const xx = px + L.off + sway * k * k + sh;
+    x.drawImage(IMG.crepe, xx - lw / 2, y - (lh * L.squish) / 2 + lh / 2, lw, lh * (2 - L.squish));
+  }
+  // warning when an obstacle is about to land on the tower
+  if (state === 'play') {
+    const tt = towerTop() - camY, tx = topX();
+    const danger = items.some(i => !i.K.good && !i.K.bonus && !i.done && Math.abs(i.x - tx) < layerW() * 0.8 && i.y - camY < tt && i.y - camY > tt - H * 0.32);
+    if (danger) { const al = IMG.alert, w = lw * 0.55, h = w * al.height / al.width; x.save(); x.globalAlpha = 0.6 + 0.4 * Math.sin(now / 60); x.drawImage(al, tx + lw * 0.45, tt - h - 6, w, h); x.restore(); }
+  }
+}
+function render(now) {
+  sky(now); street();
+  chefAndTower(now);
+  for (const it of items) {
+    const sy = it.y - camY;
+    if (it.k === 'sparkle') { x.save(); x.shadowColor = '#ffe27a'; x.shadowBlur = 18; drawImg('sparkle', it.x, sy, it.w, it.h, 0, 0.75 + 0.25 * Math.sin(now / 90)); x.restore(); }
+    else drawImg(it.K.img, it.x, sy, it.w, it.h, it.rot);
+  }
+  for (const f of fx) {
+    if (f.grow) { const k = 1 + (0.45 - f.life) * 2; drawImg(f.img, f.x, f.y - camY, f.w * k, f.h * k, 0, Math.min(1, f.life * 3)); }
+    else if (f.img) drawImg(f.img, f.x, f.y - camY, f.w, f.h, f.r, Math.min(1, f.life));
+    else drawImg('crepe', f.x, f.y - camY, layerW(), layerH() * 1.6, f.r, Math.min(1, f.life));
+  }
+  for (const f of floats) {
+    x.save(); x.globalAlpha = Math.min(1, f.life * 1.5); x.font = `${Math.round(Math.min(22, W * 0.05))}px "Press Start 2P",ui-rounded,system-ui,sans-serif`;
+    x.textAlign = 'center'; x.lineJoin = 'round'; x.lineWidth = 6; x.strokeStyle = '#2a1d4a'; x.strokeText(f.text, f.x, f.y - camY);
+    x.fillStyle = f.col; x.fillText(f.text, f.x, f.y - camY); x.restore();
+  }
+  for (const b of bubbles) {
+    const im = IMG[b.img], w = Math.min(W * 0.78, im.width * 1.25), h = w * im.height / im.width;
+    const pop = b.t < 0.18 ? 0.5 + b.t / 0.18 * 0.65 : b.t < 0.3 ? 1.15 - (b.t - 0.18) / 0.12 * 0.15 : 1;
+    const a = b.t > 1 ? 1 - (b.t - 1) / 0.3 : 1;
+    drawImg(b.img, b.x, Math.max(h * 0.6 + 60, b.y - camY) - b.t * 12, w * pop, h * pop, Math.sin(b.t * 9) * 0.03, a);
+  }
+  if (camY < -H * 0.2 && state === 'play') {   // little altitude meter when the plate is off-screen
+    x.save(); x.font = '800 13px ui-rounded,system-ui,sans-serif'; x.textAlign = 'center'; x.fillStyle = 'rgba(255,255,255,.9)';
+    x.fillText(`▼ chef is ${Math.round(-camY / H * 10) / 10} screens below`, W / 2, H - Math.max(14, 10)); x.restore();
+  }
+}
+
+/* ---------------- loop ---------------- */
+function loop(now) {
+  const dt = Math.min(0.05, (now - (last || now)) / 1000); last = now;
+  if (state === 'play') update(dt, now);
+  else { for (const f of floats) { f.life -= dt; } floats = floats.filter(f => f.life > 0); }
+  render(now);
+  requestAnimationFrame(loop);
+}
+
+/* ---------------- load ---------------- */
+function softTop(img) {   // melt the picture's top edge into the sky so there is no line when climbing
+  const cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height;
+  const g = cv.getContext('2d'); g.drawImage(img, 0, 0);
+  const band = img.height * 0.3, gr = g.createLinearGradient(0, 0, 0, band);
+  gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(0.35, 'rgba(0,0,0,.75)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+  g.globalCompositeOperation = 'destination-out'; g.fillStyle = gr; g.fillRect(0, 0, img.width, band);
+  return cv;
+}
+
+Promise.all(Object.entries(FILES).map(([k, src]) => new Promise((res, rej) => { const i = new Image(); i.onload = () => { IMG[k] = i; res(); }; i.onerror = () => rej(src); i.src = src; })))
+  .then(() => {
+    IMG.street = softTop(IMG.street);
+    $('load').remove(); reset(); state = 'ready';
+    if (best) $('msg2').textContent = `Catch the crêpes · dodge croissants, berets & burgers! Best: ${best}`;
+    $('card').classList.remove('off'); requestAnimationFrame(loop);
+  })
+  .catch(src => { $('load').textContent = 'Could not load ' + src; });
+}
+</script>
+</body>
+</html>
