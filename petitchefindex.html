@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#7a1f1f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Petit Chef · Paris</title>
+<meta name="claude:search" content="A portrait, touch-only pixel-art cooking game in the style of classic handheld cooking games. Players swipe, stir, pour, sprinkle and time the oven to cook five French dishes: onion soup, escargots, beef tartare, croque monsieur and crème brûlée. Each step is rated from Oops to Perfect and earns up to three stars.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="stage">
+
+  <!-- TITLE -->
+  <section id="title" class="screen active">
+    <div class="sky"></div>
+    <img class="title-logo" src="assets/logo.png" alt="Petit Chef Paris">
+    <img class="title-chef" src="assets/t_chef_kiss.png" alt="">
+    <div class="title-sparkles"></div>
+    <button class="big-btn" id="btnPlay"><img src="assets/btn_play3.png" alt=""><span>PLAY</span></button>
+    <button class="icon-btn mute-btn" aria-label="Sound"><img src="assets/btn_sound3.png" alt=""></button>
+  </section>
+
+  <!-- MENU -->
+  <section id="menu" class="screen">
+    <header class="menu-head">
+      <button class="icon-btn" id="menuBack" aria-label="Back"><img src="assets/btn_home3.png" alt=""></button>
+      <h1>Choose your recipe</h1>
+      <button class="icon-btn mute-btn" aria-label="Sound"><img src="assets/btn_sound3.png" alt=""></button>
+    </header>
+    <div id="recipeList"></div>
+  </section>
+
+  <!-- INTRO -->
+  <section id="intro" class="screen">
+    <div class="intro-card">
+      <div id="introLabel" class="intro-label"></div>
+      <img id="introDish" class="intro-dish" alt="">
+      <p id="introEn" class="intro-en"></p>
+      <ol id="introSteps"></ol>
+      <button id="btnCook" class="cook-btn">COOK!</button>
+      <button id="introBack" class="text-btn">← Recipes</button>
+    </div>
+  </section>
+
+  <!-- GAME -->
+  <section id="game" class="screen">
+    <header id="hud">
+      <button class="icon-btn" id="btnQuit" aria-label="Menu"><img src="assets/btn_home3.png" alt=""></button>
+      <div class="hud-mid">
+        <div id="hudName"></div>
+        <div id="hudDots"></div>
+      </div>
+      <div class="pill" id="hudTimer"><i class="clock"></i><b>12</b></div>
+      <div class="pill gold" id="hudScore"><img src="assets/star.png" alt=""><b>0</b></div>
+    </header>
+    <div id="scene">
+      <div class="wall"></div>
+      <div class="counter"><div class="counter-edge"></div></div>
+      <div id="work"></div>
+      <div id="chef"><div id="bubble"></div><img id="chefFace" src="assets/face_happy.png" alt=""></div>
+    </div>
+    <footer id="instr">
+      <div id="stepTitle"></div>
+      <div id="stepHint"></div>
+      <div id="stepBar"><div></div></div>
+    </footer>
+    <div id="banner"><span></span></div>
+    <div id="stamp"></div>
+  </section>
+
+  <!-- RESULT -->
+  <section id="result" class="screen">
+    <div class="sky"></div>
+    <img class="res-bravo" src="assets/bravo.png" alt="Bravo !">
+    <div class="res-dish-wrap"><img id="resDish" alt=""></div>
+    <div id="resStars"></div>
+    <div id="resScore"></div>
+    <div id="resBest"></div>
+    <div id="resSteps"></div>
+    <div class="res-btns">
+      <button class="icon-btn lg" id="btnAgain" aria-label="Play again"><img src="assets/btn_replay3.png" alt=""></button>
+      <button class="icon-btn lg" id="btnMenu" aria-label="Recipes"><img src="assets/btn_home3.png" alt=""></button>
+    </div>
+  </section>
+
+  <div id="rotate">Turn your phone upright ↻<br><small>Petit Chef is played in portrait mode</small></div>
+</div>
+<script src="game.js"></script>
+</body>
+</html>
